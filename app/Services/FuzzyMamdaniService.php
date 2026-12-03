@@ -36,34 +36,102 @@ class FuzzyMamdaniService
         ['T', 'T', 'T', 'Beli Sekarang'],
     ];
 
+    private const CENTROID_STEP = 0.1;
+
+    private const CHART_STEP = 1.0;
+
     public function analyze(
         float $kebutuhan,
         float $urgensi,
         float $kemampuanKeuangan
     ): array {
-        $input = [
+        $fuzzifikasi = [
             'kebutuhan' => $this->fuzzify($kebutuhan),
             'urgensi' => $this->fuzzify($urgensi),
             'kemampuan_keuangan' => $this->fuzzify($kemampuanKeuangan),
         ];
 
-        // Interval centroid 0,01
-        $step = 0.01;
-        $totalSteps = (int) (100 / $step);
+        $firedRules = $this->evaluateRules($fuzzifikasi);
+        $implications = $this->implicate($firedRules, self::CENTROID_STEP);
+        $pointCount = (int) round(100 / self::CENTROID_STEP) + 1;
+        $aggregated = $this->aggregate($implications, $pointCount);
+        $defuzzifikasi = $this->defuzzifyCentroid($aggregated, self::CENTROID_STEP);
 
-        $aggregated = array_fill(0, $totalSteps, 0.0);
+        $nilaiPrioritas = $defuzzifikasi['nilai_prioritas'];
+        $rekomendasi = $this->classify($nilaiPrioritas);
+        $ringkasan = $this->buildRecommendationDetail(
+            $nilaiPrioritas,
+            $rekomendasi,
+            $kemampuanKeuangan,
+            $defuzzifikasi['derajat_keanggotaan_output']
+        );
+
+        $chartData = $this->buildChartData(
+            $firedRules,
+            $nilaiPrioritas,
+            $aggregated,
+            self::CENTROID_STEP
+        );
+
+        return [
+            'input' => [
+                'kebutuhan' => $kebutuhan,
+                'urgensi' => $urgensi,
+                'kemampuan_keuangan' => $kemampuanKeuangan,
+            ],
+            'fuzzifikasi' => $fuzzifikasi,
+            'aturan_aktif' => array_map(
+                static fn (array $item): array => [
+                    'rule' => $item['rule'],
+                    'kebutuhan' => $item['kebutuhan'],
+                    'urgensi' => $item['urgensi'],
+                    'kemampuan_keuangan' => $item['kemampuan_keuangan'],
+                    'output' => $item['output'],
+                    'strength' => $item['strength'],
+                ],
+                $firedRules
+            ),
+            'implikasi' => [
+                'jumlah_aturan_aktif' => count($firedRules),
+                'ringkasan_kategori' => $this->summarizeImplicationsByCategory($firedRules),
+                'detail_aturan' => array_map(
+                    static fn (array $item): array => [
+                        'rule' => $item['rule'],
+                        'output' => $item['output'],
+                        'alpha' => $item['strength'],
+                    ],
+                    $firedRules
+                ),
+            ],
+            'agregasi' => [
+                'operator' => 'MAX',
+                'domain' => [0, 100],
+                'nilai_maksimum' => ! empty($aggregated) ? round(max($aggregated), 4) : 0.0,
+                'titik_sampel' => $chartData['labels'],
+                'kurva' => $chartData['aggregation_curve'],
+            ],
+            'defuzzifikasi' => $defuzzifikasi,
+            'nilai_prioritas' => $nilaiPrioritas,
+            'rekomendasi' => $rekomendasi,
+            'ringkasan_rekomendasi' => $ringkasan,
+            'chart_data' => $chartData,
+        ];
+    }
+
+    private function evaluateRules(array $fuzzifikasi): array
+    {
         $firedRules = [];
 
         foreach ($this->rules as $index => $rule) {
             [$k, $u, $f, $output] = $rule;
 
-            $strength = min(
-                $input['kebutuhan'][$k],
-                $input['urgensi'][$u],
-                $input['kemampuan_keuangan'][$f]
+            $alpha = min(
+                $fuzzifikasi['kebutuhan'][$k],
+                $fuzzifikasi['urgensi'][$u],
+                $fuzzifikasi['kemampuan_keuangan'][$f]
             );
 
-            if ($strength <= 0) {
+            if ($alpha <= 0.0) {
                 continue;
             }
 
@@ -73,47 +141,204 @@ class FuzzyMamdaniService
                 'urgensi' => $u,
                 'kemampuan_keuangan' => $f,
                 'output' => $output,
-                'strength' => round($strength, 4),
+                'alpha' => $alpha,
+                'strength' => round($alpha, 4),
             ];
+        }
 
-            for ($i = 0; $i < $totalSteps; $i++) {
-                $z = ($i + 0.5) * $step;
+        return $firedRules;
+    }
 
-                $membership = $this->outputMembership($output, $z);
-                $clipped = min($strength, $membership);
+    private function implicate(array $firedRules, float $step): array
+    {
+        $pointCount = (int) round(100 / $step) + 1;
+        $implications = [];
 
-                $aggregated[$i] = max(
-                    $aggregated[$i],
-                    $clipped
+        foreach ($firedRules as $rule) {
+            $curve = [];
+            for ($i = 0; $i < $pointCount; $i++) {
+                $z = $i * $step;
+                $curve[$i] = min(
+                    $rule['alpha'],
+                    $this->outputMembership($rule['output'], $z)
                 );
+            }
+
+            $implications[] = [
+                'rule' => $rule['rule'],
+                'output' => $rule['output'],
+                'alpha' => $rule['alpha'],
+                'curve' => $curve,
+            ];
+        }
+
+        return $implications;
+    }
+
+    private function aggregate(array $implications, int $pointCount): array
+    {
+        $aggregated = array_fill(0, $pointCount, 0.0);
+
+        foreach ($implications as $implication) {
+            foreach ($implication['curve'] as $i => $value) {
+                if ($value > $aggregated[$i]) {
+                    $aggregated[$i] = $value;
+                }
             }
         }
 
-        // Defuzzifikasi menggunakan metode centroid
+        return $aggregated;
+    }
+
+    private function defuzzifyCentroid(array $aggregated, float $step): array
+    {
+        $pointCount = count($aggregated);
         $numerator = 0.0;
         $denominator = 0.0;
 
-        for ($i = 0; $i < $totalSteps; $i++) {
-            $z = ($i + 0.5) * $step;
+        for ($i = 0; $i < $pointCount; $i++) {
+            $z = $i * $step;
+            $mu = $aggregated[$i];
+            $weight = ($i === 0 || $i === $pointCount - 1) ? 0.5 : 1.0;
 
-            $numerator += $z * $aggregated[$i];
-            $denominator += $aggregated[$i];
+            $numerator += $weight * ($z * $mu) * $step;
+            $denominator += $weight * $mu * $step;
         }
 
-        $nilaiPrioritas = $denominator > 0
-            ? $numerator / $denominator
-            : 0;
+        $rawCentroid = $denominator > 0.0
+            ? max(0.0, min(100.0, $numerator / $denominator))
+            : 0.0;
+
+        $nilaiPrioritas = round($rawCentroid, 2);
 
         return [
-            'input' => [
-                'kebutuhan' => $kebutuhan,
-                'urgensi' => $urgensi,
-                'kemampuan_keuangan' => $kemampuanKeuangan,
+            'metode' => 'Centroid (Center of Area)',
+            'pendekatan_numerik' => 'Integrasi Trapesium',
+            'interval' => $step,
+            'pembilang' => round($numerator, 4),
+            'penyebut' => round($denominator, 4),
+            'nilai_prioritas_raw' => round($rawCentroid, 6),
+            'nilai_prioritas' => $nilaiPrioritas,
+            'derajat_keanggotaan_output' => [
+                'Tunda' => round($this->outputMembership('Tunda', $rawCentroid), 4),
+                'Pertimbangkan' => round($this->outputMembership('Pertimbangkan', $rawCentroid), 4),
+                'Beli Sekarang' => round($this->outputMembership('Beli Sekarang', $rawCentroid), 4),
             ],
-            'fuzzifikasi' => $input,
-            'aturan_aktif' => $firedRules,
-            'nilai_prioritas' => round($nilaiPrioritas, 2),
-            'rekomendasi' => $this->classify($nilaiPrioritas),
+        ];
+    }
+
+    private function summarizeImplicationsByCategory(array $firedRules): array
+    {
+        $summary = [
+            'Tunda' => 0.0,
+            'Pertimbangkan' => 0.0,
+            'Beli Sekarang' => 0.0,
+        ];
+
+        foreach ($firedRules as $rule) {
+            $cat = $rule['output'];
+            if ($rule['alpha'] > $summary[$cat]) {
+                $summary[$cat] = $rule['alpha'];
+            }
+        }
+
+        return array_map(static fn (float $v): float => round($v, 4), $summary);
+    }
+
+    private function buildRecommendationDetail(
+        float $nilaiPrioritas,
+        string $rekomendasi,
+        float $kemampuanKeuangan,
+        array $outputDegrees
+    ): array {
+        $penjelasan = match ($rekomendasi) {
+            'Beli Sekarang' => 'Berdasarkan kombinasi tingkat kebutuhan, urgensi, dan kondisi keuangan, pembelian barang ini memiliki prioritas tinggi (skor ' . number_format($nilaiPrioritas, 2) . '/100) sehingga layak untuk segera dibeli.',
+            'Pertimbangkan' => 'Pembelian barang ini berada pada prioritas menengah (skor ' . number_format($nilaiPrioritas, 2) . '/100). Sebaiknya evaluasi ulang manfaat dan timing pembelian sebelum memutuskan.',
+            default => 'Pembelian barang ini masih memiliki prioritas rendah (skor ' . number_format($nilaiPrioritas, 2) . '/100), sehingga lebih bijak untuk ditunda terlebih dahulu.',
+        };
+
+        $keuanganRendah = $kemampuanKeuangan < 50.0;
+        $peringatanKeuangan = $keuanganRendah
+            ? 'Perhatian: Skor kemampuan keuangan Anda tergolong rendah (' . number_format($kemampuanKeuangan, 0) . '/100). Pastikan ketersediaan dana dan pos anggaran darurat tetap aman sebelum melakukan pembelian.'
+            : null;
+
+        return [
+            'penjelasan' => $penjelasan,
+            'keuangan_rendah' => $keuanganRendah,
+            'peringatan_keuangan' => $peringatanKeuangan,
+            'derajat_keanggotaan_output' => $outputDegrees,
+            'catatan' => 'Rekomendasi ini merupakan alat bantu pengambilan keputusan berbasis Fuzzy Mamdani, bukan instruksi mutlak.',
+        ];
+    }
+
+    private function buildChartData(
+        array $firedRules,
+        float $nilaiPrioritas,
+        array $aggregated,
+        float $centroidStep
+    ): array {
+        $labels = [];
+        $rendahCurve = [];
+        $sedangCurve = [];
+        $tinggiCurve = [];
+        $aggregationCurve = [];
+
+        $chartPoints = (int) round(100 / self::CHART_STEP) + 1;
+        $stride = (int) round(self::CHART_STEP / $centroidStep);
+
+        for ($i = 0; $i < $chartPoints; $i++) {
+            $z = (float) ($i * self::CHART_STEP);
+            $labels[] = $z;
+            $rendahCurve[] = round($this->rendah($z), 4);
+            $sedangCurve[] = round($this->sedang($z), 4);
+            $tinggiCurve[] = round($this->tinggi($z), 4);
+
+            $aggIdx = min(count($aggregated) - 1, $i * $stride);
+            $aggregationCurve[] = round($aggregated[$aggIdx] ?? 0.0, 4);
+        }
+
+        $implicationCurves = [];
+        foreach ($firedRules as $rule) {
+            $data = [];
+            foreach ($labels as $z) {
+                $data[] = round(
+                    min($rule['alpha'], $this->outputMembership($rule['output'], $z)),
+                    4
+                );
+            }
+
+            $implicationCurves[] = [
+                'rule' => $rule['rule'],
+                'label' => 'Aturan #' . $rule['rule'] . ' (' . $rule['output'] . ', α=' . $rule['strength'] . ')',
+                'output' => $rule['output'],
+                'alpha' => $rule['strength'],
+                'data' => $data,
+            ];
+        }
+
+        $centroidIndex = min(
+            count($aggregated) - 1,
+            max(0, (int) round($nilaiPrioritas / $centroidStep))
+        );
+
+        return [
+            'labels' => $labels,
+            'input_membership' => [
+                'rendah' => $rendahCurve,
+                'sedang' => $sedangCurve,
+                'tinggi' => $tinggiCurve,
+            ],
+            'output_membership' => [
+                'tunda' => $rendahCurve,
+                'pertimbangkan' => $sedangCurve,
+                'beli_sekarang' => $tinggiCurve,
+            ],
+            'implication_curves' => $implicationCurves,
+            'aggregation_curve' => $aggregationCurve,
+            'centroid' => [
+                'x' => $nilaiPrioritas,
+                'y' => round($aggregated[$centroidIndex] ?? 0.0, 4),
+            ],
         ];
     }
 

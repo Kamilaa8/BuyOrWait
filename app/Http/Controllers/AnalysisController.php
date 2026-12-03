@@ -56,6 +56,11 @@ class AnalysisController extends Controller
                 'rekomendasi' => $result['rekomendasi'],
                 'fuzzifikasi' => $result['fuzzifikasi'],
                 'aturan_aktif' => $result['aturan_aktif'],
+                'implikasi' => $result['implikasi'],
+                'agregasi' => $result['agregasi'],
+                'defuzzifikasi' => $result['defuzzifikasi'],
+                'ringkasan_rekomendasi' => $result['ringkasan_rekomendasi'],
+                'chart_data' => $result['chart_data'],
             ],
         ], 201);
     }
