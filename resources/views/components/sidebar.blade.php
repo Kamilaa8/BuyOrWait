@@ -82,10 +82,10 @@
 
         {{-- Menu Riwayat Analisis.
              Menggunakan nama route yang telah dibuat oleh backend. --}}
-        <a href="{{ route('analisis.index') }}"
+        <a href="{{ route('riwayat') }}"
             class="flex items-center gap-3 rounded-xl px-4 py-3
             transition-colors
-            {{ request()->is('riwayat-analisis')
+            {{ request()->is('riwayat')
                 ? 'bg-emerald-600 text-white'
                 : 'text-emerald-100 hover:bg-emerald-800' }}">
 

@@ -3,20 +3,25 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AnalysisController;
 
-// Menampilkan dashboard sebagai halaman utama website
+// Menampilkan halaman utama
 Route::get('/', function () {
     return view('dashboard');
 })->name('dashboard');
 
-// Menampilkan halaman form penilaian barang
+// Menampilkan form penilaian barang
 Route::get('/analisis', function () {
     return view('analisis');
 })->name('analisis.create');
 
-// Mengirim data penilaian ke controller untuk diproses
+// Mengirim data penilaian ke controller
 Route::post('/analisis', [AnalysisController::class, 'store'])
     ->name('analisis.store');
 
-// Mengambil dan menampilkan riwayat hasil analisis
+// Menampilkan halaman riwayat analisis
+Route::get('/riwayat', function () {
+    return view('riwayat');
+})->name('riwayat');
+
+// Mengambil data riwayat dari database
 Route::get('/riwayat-analisis', [AnalysisController::class, 'index'])
     ->name('analisis.index');
