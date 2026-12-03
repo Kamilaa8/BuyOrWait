@@ -81,6 +81,10 @@
             </a>
 
         </div>
+        {{-- Petunjuk untuk melihat seluruh isi tabel pada layar kecil --}}
+        <p class="px-6 py-3 text-xs text-slate-500 lg:hidden">
+            Geser tabel ke samping untuk melihat data lainnya.
+        </p>
 
         {{-- Tabel dapat digeser ke samping pada layar kecil --}}
         <div class="overflow-x-auto">
