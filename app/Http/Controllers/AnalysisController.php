@@ -13,10 +13,14 @@ class AnalysisController extends Controller
         FuzzyMamdaniService $fuzzyService
     ) {
         $validated = $request->validate([
+            'nama_barang' => 'required|string|max:255',
             'kebutuhan' => 'required|numeric|min:0|max:100',
             'urgensi' => 'required|numeric|min:0|max:100',
             'kemampuan_keuangan' => 'required|numeric|min:0|max:100',
         ], [
+            'nama_barang.required' => 'Nama barang wajib diisi.',
+            'nama_barang.string' => 'Nama barang harus berupa teks.',
+            'nama_barang.max' => 'Nama barang maksimal 255 karakter.',
             'kebutuhan.required' => 'Nilai kebutuhan wajib diisi.',
             'urgensi.required' => 'Nilai urgensi wajib diisi.',
             'kemampuan_keuangan.required' => 'Nilai kemampuan keuangan wajib diisi.',
@@ -32,6 +36,7 @@ class AnalysisController extends Controller
         );
 
         $analysis = Analysis::create([
+            'nama_barang' => $validated['nama_barang'],
             'kebutuhan' => $validated['kebutuhan'],
             'urgensi' => $validated['urgensi'],
             'kemampuan_keuangan' => $validated['kemampuan_keuangan'],
@@ -43,6 +48,7 @@ class AnalysisController extends Controller
             'message' => 'Analisis berhasil dilakukan.',
             'data' => [
                 'id' => $analysis->id,
+                'nama_barang' => $analysis->nama_barang,
                 'kebutuhan' => $analysis->kebutuhan,
                 'urgensi' => $analysis->urgensi,
                 'kemampuan_keuangan' => $analysis->kemampuan_keuangan,

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Analysis extends Model
 {
     protected $fillable = [
+        'nama_barang',
         'kebutuhan',
         'urgensi',
         'kemampuan_keuangan',
