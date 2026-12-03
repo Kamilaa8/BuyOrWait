@@ -94,6 +94,7 @@
                 <thead class="bg-slate-50 text-slate-600">
                     <tr>
                         <th class="px-6 py-4">No.</th>
+                        <th class="px-6 py-4">Nama Barang</th>
                         <th class="px-6 py-4">Kebutuhan</th>
                         <th class="px-6 py-4">Urgensi</th>
                         <th class="px-6 py-4">Keuangan</th>
@@ -108,7 +109,7 @@
                     class="divide-y divide-slate-100">
 
                     <tr>
-                        <td colspan="7"
+                        <td colspan="8"
                             class="px-6 py-10 text-center text-slate-500">
                             Memuat riwayat analisis...
                         </td>
@@ -138,7 +139,7 @@
         const row = document.createElement('tr');
         const cell = document.createElement('td');
 
-        cell.colSpan = 7;
+        cell.colSpan = 8;
         cell.className = 'px-6 py-10 text-center text-slate-500';
         cell.textContent = message;
 
@@ -240,6 +241,7 @@
 
                 const values = [
                     index + 1,
+                    item.nama_barang,
                     item.kebutuhan,
                     item.urgensi,
                     item.kemampuan_keuangan,

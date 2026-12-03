@@ -29,19 +29,40 @@
             </h2>
 
             <p class="mt-1 text-sm text-slate-500">
-                Berikan nilai antara 0–100 pada setiap penilaian.
+                Masukkan nilai secara langsung atau gunakan slider
+                dengan rentang 0–100.
             </p>
         </div>
 
-        {{-- Form untuk mengirim data penilaian ke controller --}}
+        {{-- Form untuk mengirim data penilaian --}}
         <form id="analysisForm"
             action="{{ route('analisis.store') }}"
             method="POST">
 
-            {{-- Token keamanan untuk pengiriman form --}}
             @csrf
 
-            {{-- Daftar pertanyaan yang akan ditampilkan --}}
+            {{-- Input nama barang --}}
+            <div class="mb-6">
+                <label for="nama_barang"
+                    class="mb-2 block text-sm font-semibold text-slate-700">
+                    Nama Barang
+                </label>
+
+                <input
+                    type="text"
+                    id="nama_barang"
+                    name="nama_barang"
+                    placeholder="Contoh: Laptop ASUS"
+                    maxlength="255"
+                    required
+                    class="w-full rounded-xl border border-slate-300
+                    px-4 py-3 text-sm text-slate-700
+                    outline-none focus:border-emerald-500
+                    focus:ring-2 focus:ring-emerald-100"
+                >
+            </div>
+
+            {{-- Daftar variabel penilaian --}}
             @foreach ([
                 [
                     'id' => 'kebutuhan',
@@ -66,32 +87,47 @@
                 ]
             ] as $item)
 
-                {{-- Menampilkan setiap pertanyaan penilaian --}}
-                <div class="mb-7 border-b border-slate-100 pb-6">
+                {{-- Card setiap variabel penilaian --}}
+                <div class="mb-5 rounded-xl border
+                    border-slate-200 bg-slate-50 p-5">
 
-                    <div class="flex items-center justify-between gap-4">
+                    {{-- Judul, deskripsi, dan input angka --}}
+                    <div class="flex items-start justify-between gap-4">
 
-                        {{-- Nama variabel penilaian --}}
-                        <label for="{{ $item['id'] }}"
-                            class="font-semibold text-slate-800">
-                            {{ $item['label'] }}
-                        </label>
+                        <div>
+                            <label for="{{ $item['id'] }}"
+                                class="font-semibold text-slate-800">
+                                {{ $item['label'] }}
+                            </label>
 
-                        {{-- Menampilkan angka sesuai posisi slider --}}
-                        <span id="{{ $item['id'] }}-value"
-                            class="rounded-lg bg-emerald-50 px-4 py-2
-                            font-bold text-emerald-700">
-                            50
-                        </span>
+                            <p class="mt-1 text-sm text-slate-500">
+                                {{ $item['description'] }}
+                            </p>
+                        </div>
+
+                        {{-- Input nilai secara langsung --}}
+                        <div class="shrink-0">
+                            <input
+                                type="number"
+                                id="{{ $item['id'] }}-number"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value="50"
+                                class="w-20 rounded-lg border
+                                border-emerald-200 bg-white
+                                px-3 py-2 text-center font-bold
+                                text-emerald-700
+                                focus:border-emerald-500
+                                focus:outline-none
+                                focus:ring-2 focus:ring-emerald-100"
+                                oninput="updateFromNumber(this)"
+                                onchange="normalizeNumber(this)">
+                        </div>
 
                     </div>
 
-                    {{-- Penjelasan untuk membantu pengguna memberi nilai --}}
-                    <p class="mt-2 text-sm text-slate-500">
-                        {{ $item['description'] }}
-                    </p>
-
-                    {{-- Slider dengan nilai minimum 0 dan maksimum 100 --}}
+                    {{-- Slider penilaian --}}
                     <input
                         type="range"
                         id="{{ $item['id'] }}"
@@ -101,12 +137,12 @@
                         step="1"
                         value="50"
                         required
-                        class="mt-5 h-2 w-full cursor-pointer
+                        class="mt-6 h-2 w-full cursor-pointer
                         accent-emerald-600"
-                        oninput="updateValue(this)">
+                        oninput="updateFromSlider(this)">
 
-                    {{-- Keterangan nilai terendah dan tertinggi --}}
-                    <div class="mt-3 flex justify-between
+                    {{-- Keterangan nilai minimum dan maksimum --}}
+                    <div class="mt-2 flex justify-between gap-2
                         text-xs text-slate-500">
 
                         <span>0 — {{ $item['min'] }}</span>
@@ -118,8 +154,8 @@
 
             @endforeach
 
-            {{-- Tombol untuk memulai analisis dan mengatur ulang nilai --}}
-            <div class="flex flex-col gap-3 sm:flex-row">
+            {{-- Tombol analisis dan reset --}}
+            <div class="mt-6 flex flex-col gap-3 sm:flex-row">
 
                 <button type="submit" id="submitButton"
                     class="flex-1 rounded-xl bg-emerald-600
@@ -142,7 +178,7 @@
 
             </div>
 
-            {{-- Menampilkan pesan keberhasilan atau kesalahan --}}
+            {{-- Pesan keberhasilan atau kesalahan --}}
             <p id="message" role="status"
                 class="mt-4 hidden rounded-lg p-3 text-sm">
             </p>
@@ -151,7 +187,7 @@
 
     </div>
 
-    {{-- Tampilan sementara untuk hasil analisis dari backend --}}
+    {{-- Tampilan hasil analisis --}}
     <div id="result"
         class="mt-6 hidden rounded-2xl border
         border-slate-200 bg-white p-6 shadow-sm">
@@ -180,7 +216,7 @@
 
     </div>
 
-    {{-- Informasi tambahan mengenai penilaian --}}
+    {{-- Informasi tambahan --}}
     <div class="mt-6 rounded-xl border border-emerald-200
         bg-emerald-50 p-5">
 
@@ -205,24 +241,65 @@
 
 <script>
 
-    // Mengambil elemen form, tombol, pesan, dan hasil analisis
+    // Mengambil elemen form dan tombol
     const analysisForm = document.getElementById('analysisForm');
     const submitButton = document.getElementById('submitButton');
     const message = document.getElementById('message');
     const result = document.getElementById('result');
 
-    // Memperbarui angka ketika slider digeser
-    function updateValue(input) {
-        document.getElementById(input.id + '-value').textContent =
+    // Memperbarui input angka ketika slider digeser
+    function updateFromSlider(input) {
+
+        document.getElementById(input.id + '-number').value =
             input.value;
+
     }
 
-    // Mengembalikan semua nilai menjadi 50 ketika tombol reset ditekan
+    // Memperbarui slider ketika pengguna mengetik angka
+    function updateFromNumber(input) {
+
+        const slider = document.getElementById(
+            input.id.replace('-number', '')
+        );
+
+        if (input.value === '') return;
+
+        const value = Number(input.value);
+
+        if (value >= 0 && value <= 100) {
+            slider.value = value;
+        }
+
+    }
+
+    // Membatasi nilai input antara 0 sampai 100
+    function normalizeNumber(input) {
+
+        const slider = document.getElementById(
+            input.id.replace('-number', '')
+        );
+
+        let value = Number(input.value);
+
+        if (input.value === '') {
+            value = 0;
+        }
+
+        value = Math.max(0, Math.min(100, value));
+
+        input.value = value;
+        slider.value = value;
+
+    }
+
+    // Mengembalikan semua nilai menjadi 50 ketika reset
     analysisForm.addEventListener('reset', function () {
 
         setTimeout(function () {
+
             analysisForm.querySelectorAll('input[type="range"]')
-                .forEach(updateValue);
+                .forEach(updateFromSlider);
+
         }, 0);
 
         result.classList.add('hidden');
@@ -230,10 +307,9 @@
 
     });
 
-    // Mengirim data penilaian tanpa memuat ulang halaman
+    // Mengirim data penilaian ke backend
     analysisForm.addEventListener('submit', async function (event) {
 
-        // Mencegah halaman dimuat ulang saat form dikirim
         event.preventDefault();
 
         // Menonaktifkan tombol selama proses analisis
@@ -254,25 +330,27 @@
                 body: new FormData(analysisForm)
             });
 
-            // Mengambil hasil yang dikirim oleh backend
+            // Mengambil hasil dari backend
             const data = await response.json();
 
-            // Memeriksa apakah proses analisis berhasil
+            // Memeriksa keberhasilan proses
             if (!response.ok) {
                 throw new Error(
                     data.message || 'Analisis gagal dilakukan.'
                 );
             }
 
-            // Menampilkan nilai prioritas dan rekomendasi
+            // Menampilkan nilai prioritas
             document.getElementById('nilaiPrioritas').textContent =
                 Number(data.data.nilai_prioritas).toFixed(2);
 
+            // Menampilkan rekomendasi
             document.getElementById('rekomendasi').textContent =
                 data.data.rekomendasi;
 
             // Menampilkan pesan keberhasilan
             message.textContent = 'Analisis berhasil dilakukan.';
+
             message.className =
                 'mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700';
 
@@ -280,14 +358,15 @@
 
         } catch (error) {
 
-            // Menampilkan pesan jika terjadi kesalahan
+            // Menampilkan pesan kesalahan
             message.textContent = error.message;
+
             message.className =
                 'mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700';
 
         } finally {
 
-            // Mengaktifkan kembali tombol setelah proses selesai
+            // Mengaktifkan kembali tombol
             submitButton.disabled = false;
             submitButton.textContent = 'Analisis Sekarang';
 
