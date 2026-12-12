@@ -700,7 +700,7 @@
 
             const defuzz = payload.defuzzifikasi || {};
             document.getElementById('defuzzMetode').textContent =
-                `${defuzz.metode || 'Centroid'} (Δz = ${defuzz.interval ?? 0.1})`;
+                `${defuzz.metode || 'Centroid'} - ${defuzz.pendekatan_numerik || 'Integral Analitik Per Segmen'}`;
             document.getElementById('defuzzPembilang').textContent = Number(defuzz.pembilang ?? 0).toFixed(4);
             document.getElementById('defuzzPenyebut').textContent = Number(defuzz.penyebut ?? 0).toFixed(4);
             document.getElementById('defuzzSkor').textContent = score.toFixed(2);
